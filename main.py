@@ -16,6 +16,25 @@ except OSError as e:
     print("Wi-Fi (demarrage precoce) :", e)
 
 import config
+DEBUG_MEM = getattr(config, "DEBUG_MEM", False)
+
+
+def mem(tag):
+    """Affiche la RAM libre (tas MicroPython et tas systeme) dans la console : pour diagnostiquer les manques de memoire."""
+    if not DEBUG_MEM:
+        return
+    gc.collect()
+    s = "RAM[%s] micropython=%d" % (tag, gc.mem_free())
+    try:
+        import esp32
+        inf = esp32.idf_heap_info(esp32.HEAP_DATA)
+        s += " systeme=%d (plus gros bloc %d)" % (sum(x[1] for x in inf), max(x[2] for x in inf))
+    except Exception:
+        pass
+    print(s)
+
+
+mem("demarrage")
 freq(getattr(config, "CPU_MHZ", 160) * 1_000_000)      # AVANT le reste : moins de MHz = moins de mA
 
 from display import Display
@@ -65,6 +84,7 @@ def save():
         pass
 
 
+mem("avant ecran")
 d = Display(config.PINS, rotation=config.ROTATION, baudrate=config.SPI_BAUD,
             brightness=S["brightness"], invert=config.INVERT, bgr=config.BGR,
             scale=getattr(config, "FB_SCALE", 0))
@@ -280,6 +300,7 @@ async def wifi_on():
             await asyncio.sleep(3)
             return
     wifi["on"] = True
+    mem("Wi-Fi demarre")
     wifi["t0"] = wifi["chk"] = ticks_ms()
     if not wifi["srv"]:
         wifi["srv"] = True
@@ -334,6 +355,9 @@ async def player():
             sc = PLAYLIST[i]
             i += 1
         gc.collect()
+        if not wifi.get("m1"):
+            wifi["m1"] = 1
+            mem("1ere scene")
         try:
             sc.start(d, S)
         except MemoryError:                                # pas assez de RAM pour cette scene : on passe a la suivante
@@ -362,6 +386,11 @@ async def player():
             # Wi-Fi : s'eteint tout seul quand plus personne n'est connecte
             if config.WEB and wifi["on"] and WIFI_AUTO_OFF and ticks_diff(f0, wifi["chk"]) > 1000:
                 wifi["chk"] = f0
+                nc = ap_clients()
+                if nc != wifi.get("nc", 0):
+                    wifi["nc"] = nc
+                    print("Wi-Fi : %d telephone(s) connecte(s)" % nc)
+                    mem("clients")
                 if ap_clients() or ticks_diff(f0, S["up"]) < 5000:
                     wifi["t0"] = f0
                 elif ticks_diff(f0, wifi["t0"]) > WIFI_AUTO_OFF * 1000:
