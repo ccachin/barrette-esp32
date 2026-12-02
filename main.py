@@ -7,6 +7,14 @@ import sys
 from time import ticks_ms, ticks_diff
 from machine import Pin, freq
 
+# ESP32-C3 sans PSRAM : le Wi-Fi reclame une grosse part de la RAM, il faut le demarrer AVANT que le reste ne l'occupe.
+import network
+_ap = network.WLAN(network.AP_IF)
+try:
+    _ap.active(True)
+except OSError as e:
+    print("Wi-Fi (demarrage precoce) :", e)
+
 import config
 freq(getattr(config, "CPU_MHZ", 160) * 1_000_000)      # AVANT le reste : moins de MHz = moins de mA
 
@@ -16,6 +24,12 @@ from scenes_fx import Gallery
 from gfx import WHITE, BLACK, GREEN, ORANGE, RED
 import qr
 import power
+
+if not (getattr(config, "WEB", False) and getattr(config, "WIFI_AT_BOOT", True)):
+    try:
+        _ap.active(False)
+    except OSError:
+        pass
 
 FRAME_MS = getattr(config, "FRAME_MS", 40)               # 40 ms = 25 images/s max
 WIFI_AUTO_OFF = getattr(config, "WIFI_AUTO_OFF", 120)    # secondes ; 0 = Wi-Fi toujours allume
@@ -108,8 +122,10 @@ def label(i, sc):
 
 def splash(lines):
     d.fill(0)
+    rnd = getattr(d, "round", False)
     for i, ln in enumerate(lines):
-        d.text(ln, 8, 20 + i * 14, WHITE)
+        ln = ln[:d.width // 8]
+        d.text(ln, (d.width - 8 * len(ln)) // 2 if rnd else 8, (d.height // 3 if rnd else 20) + i * 12, WHITE)
     d.show()
 
 
@@ -249,8 +265,20 @@ def show_url(ip):
 
 async def wifi_on():
     pwd = random_password() if getattr(config, "WIFI_RANDOM_PASSWORD", False) else config.AP_PASSWORD
-    ip = start_ap(config.AP_SSID, pwd, getattr(config, "WIFI_TXPOWER", 8),
-                  getattr(config, "WIFI_MAX_CLIENTS", 2))
+    try:
+        ip = start_ap(config.AP_SSID, pwd, getattr(config, "WIFI_TXPOWER", 8),
+                      getattr(config, "WIFI_MAX_CLIENTS", 2))
+    except OSError as e:                              # RAM insuffisante : on libere ce qu'on peut et on reessaie une fois
+        print("Wi-Fi :", e)
+        gc.collect()
+        try:
+            ip = start_ap(config.AP_SSID, pwd, getattr(config, "WIFI_TXPOWER", 8),
+                          getattr(config, "WIFI_MAX_CLIENTS", 2))
+        except OSError as e2:
+            print("Wi-Fi :", e2)
+            splash(["Wi-Fi :", "pas assez", "de memoire.", "", "Redemarre", "la carte"])
+            await asyncio.sleep(3)
+            return
     wifi["on"] = True
     wifi["t0"] = wifi["chk"] = ticks_ms()
     if not wifi["srv"]:
@@ -416,8 +444,7 @@ try:
 except KeyboardInterrupt:
     raise
 except Exception as e:
-    d.fill(0)
-    d.text("ERREUR :", 4, 4, WHITE)
-    d.text(str(e)[:38], 4, 20, WHITE)
-    d.show()
+    msg = str(e)
+    cols = max(8, d.width // 8)
+    splash(["ERREUR :"] + [msg[k:k + cols] for k in range(0, min(len(msg), cols * 4), cols)])
     sys.print_exception(e)
