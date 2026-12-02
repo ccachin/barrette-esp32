@@ -23,8 +23,9 @@ A hair barrette (or badge, keychain…) that shows animations, messages and imag
 
 ## Quick start
 
-1. **Flash MicroPython** (once): download the `ESP32_GENERIC_S3-SPIRAM_OCT` `.bin` from [micropython.org/download/ESP32_GENERIC_S3](https://micropython.org/download/ESP32_GENERIC_S3/). Put the board in download mode (hold BOOT while plugging it in) and install it with Thonny (*Run → Configure interpreter → Install MicroPython*) or with `esptool`.
-2. **Copy the `.py` files** from this repository to the root of the board (Thonny: *View → Files → Upload to /*). Do not copy the `tools/` or `docs/` folders.
+1. **Flash MicroPython** (once): download the `ESP32_GENERIC_S3-SPIRAM_OCT` `.bin` from [micropython.org/download/ESP32_GENERIC_S3](https://micropython.org/download/ESP32_GENERIC_S3/). Put the board in download mode (hold BOOT while plugging it in) and install it with Thonny (*Run → Configure interpreter → Install MicroPython*) or with `esptool` (flash address `0x0` on an ESP32-S3).
+
+   > **Use the *Octal-SPIRAM* firmware, not the plain "Generic ESP32S3" one.** On micropython.org it is listed as *Firmware (Support for Octal-SPIRAM)*; the file is named `ESP32_GENERIC_S3-SPIRAM_OCT-….bin`. The board has 8 MB of octal PSRAM, and the screen buffer alone is 110 080 bytes: with the plain build the heap is too small and the screen stays black with `MemoryError: memory allocation failed, allocating 110080 bytes`. After flashing (erase first if you are switching builds), check in the REPL: `import gc; gc.collect(); print(gc.mem_free())` should print several million (about 8 000 000).2. **Copy the `.py` files** from this repository to the root of the board (Thonny: *View → Files → Upload to /*). Do not copy the `tools/` or `docs/` folders.
 3. **Test the screen**: run `test_ecran.py` (red, green, blue, white bars and a white frame). Test the LED with `test_led.py`.
 4. **Personal settings**: copy `config_local.example.py` to `config_local.py`, change at least `AP_PASSWORD`, and upload it to the board.
 5. On the next reboot, `main.py` starts by itself.
@@ -79,6 +80,9 @@ Web page → **Images** section → pick photos. They are resized and converted 
 
 The board accepts a 3.7 V LiPo (header connector, check polarity). To last a couple of hours on 200 mAh: let Wi-Fi turn itself off (automatic), lower screen brightness (30–40 %) and LED brightness (10–15 %), set `CPU_MHZ = 80`, and favour a still image or calm scenes. Measure real consumption with a USB-C power meter, and check the board's charge current against your battery's capacity.
 
+- **Level:** the battery voltage is read on GPIO1 (200 k / 100 k divider on the battery header). Add the `Battery()` scene to your playlist for a big percentage and gauge (the small icon on every scene is off by default: `BATTERY_ICON`). Calibrate once: run `test_batterie.py`, compare with a multimeter and set `BAT_CAL = measured / displayed` in `config_local.py`. The percentage is approximate (LiPo discharge curve), and the reading is too high while charging over USB.
+- **Sleep:** hold BOOT for 4 s to enter deep sleep (screen and LED off); a press on BOOT wakes it up. Below `BAT_CUTOFF` (3.30 V) the barrette goes to sleep by itself to protect the cell. Deep sleep is not a real power switch (regulator and LED still draw a little): for storage, unplug the battery or add a slide switch.
+
 ## PC tools (in `tools/`)
 
 - `gif2raw.py`: converts a GIF into `.raw` frames for the `Anim` scene.
@@ -93,9 +97,10 @@ display.py         pure-MicroPython ST7789 driver (RGB565 framebuffer)
 gfx.py             colours, palette, scaled text
 scenes.py          basic scenes        scenes_fx.py   electro / retro scenes, gallery
 led.py             WS2812 LED and effects
+power.py           battery level (ADC) and deep sleep
 web.py             web server, captive portal (DNS), image upload
 qr.py              QR code generator
-test_ecran.py  test_led.py  tools/  docs/
+test_ecran.py  test_led.py  test_batterie.py  tools/  docs/
 ```
 
 ## Known limitations

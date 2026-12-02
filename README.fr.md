@@ -23,8 +23,9 @@ Une barrette à cheveux (ou un badge, un porte-clés…) qui affiche des animati
 
 ## Démarrage rapide
 
-1. **Flasher MicroPython** (une fois) : télécharge le `.bin` `ESP32_GENERIC_S3-SPIRAM_OCT` sur [micropython.org/download/ESP32_GENERIC_S3](https://micropython.org/download/ESP32_GENERIC_S3/). Mets la carte en mode téléchargement (BOOT maintenu au branchement) et installe-le avec Thonny (*Exécuter → Configurer l'interpréteur → Installer MicroPython*) ou avec `esptool`.
-2. **Copier les fichiers** `.py` du dépôt à la racine de la carte (Thonny : *Affichage → Fichiers → Téléverser*). Ne copie pas le dossier `tools/`.
+1. **Flasher MicroPython** (une fois) : télécharge le `.bin` `ESP32_GENERIC_S3-SPIRAM_OCT` sur [micropython.org/download/ESP32_GENERIC_S3](https://micropython.org/download/ESP32_GENERIC_S3/). Mets la carte en mode téléchargement (BOOT maintenu au branchement) et installe-le avec Thonny (*Exécuter → Configurer l'interpréteur → Installer MicroPython*) ou avec `esptool` (adresse de flash `0x0` sur une ESP32-S3).
+
+   > **Prends le firmware *Octal-SPIRAM*, pas le « Generic ESP32S3 » simple.** Sur micropython.org, c'est *Firmware (Support for Octal-SPIRAM)* ; le fichier s'appelle `ESP32_GENERIC_S3-SPIRAM_OCT-….bin`. La carte a 8 Mo de PSRAM octale et le tampon d'écran à lui seul fait 110 080 octets : avec la version simple, la mémoire est trop petite et l'écran reste noir avec `MemoryError: memory allocation failed, allocating 110080 bytes`. Après le flash (efface d'abord si tu changes de version), vérifie dans la console : `import gc; gc.collect(); print(gc.mem_free())` doit afficher plusieurs millions (environ 8 000 000).2. **Copier les fichiers** `.py` du dépôt à la racine de la carte (Thonny : *Affichage → Fichiers → Téléverser*). Ne copie pas le dossier `tools/`.
 3. **Tester l'écran** : lance `test_ecran.py` (barres rouge, vert, bleu, blanc et cadre blanc). Teste la LED avec `test_led.py`.
 4. **Réglages personnels** : copie `config_local.example.py` en `config_local.py`, change au minimum `AP_PASSWORD`, puis téléverse-le sur la carte.
 5. Au prochain redémarrage, `main.py` se lance tout seul.
@@ -79,6 +80,9 @@ Page web → section **Images** → choisis des photos. Elles sont redimensionn�
 
 La carte accepte une LiPo 3,7 V (connecteur sur le header, vérifier la polarité). Pour tenir deux heures avec 200 mAh : éteindre le Wi-Fi (c'est automatique), baisser la luminosité de l'écran (30–40 %) et de la LED (10–15 %), `CPU_MHZ = 80`, privilégier une image fixe ou des scènes calmes. Les chiffres de consommation sont à mesurer avec un testeur USB-C. Vérifie aussi le courant de charge de la carte par rapport à la capacité de ta batterie.
 
+- **Niveau :** la tension de la batterie est lue sur GPIO1 (pont 200 k / 100 k sur le connecteur batterie). Ajoute la scène `Battery()` à ta playlist pour un grand pourcentage avec une jauge (la petite icône sur toutes les scènes est désactivée par défaut : `BATTERY_ICON`). Calibre une fois : lance `test_batterie.py`, compare avec un multimètre et mets `BAT_CAL = mesuré / affiché` dans `config_local.py`. Le pourcentage est approximatif (courbe de décharge d'une LiPo) et la lecture est trop haute pendant la charge en USB.
+- **Veille :** maintiens BOOT 4 s pour la veille profonde (écran et LED éteints) ; un appui sur BOOT la réveille. Sous `BAT_CUTOFF` (3,30 V), la barrette se met seule en veille pour protéger la cellule. La veille profonde n'est pas un vrai interrupteur (régulateur et LED consomment encore un peu) : pour un stockage, débranche la batterie ou ajoute un interrupteur à glissière.
+
 ## Outils (sur PC, dans `tools/`)
 
 - `gif2raw.py` : convertit un GIF en images `.raw` pour la scène `Anim`.
@@ -93,6 +97,7 @@ display.py         pilote ST7789 en MicroPython pur (framebuffer RGB565)
 gfx.py             couleurs, palette, texte agrandi
 scenes.py          scènes de base      scenes_fx.py   scènes electro / rétro / galerie
 led.py             LED WS2812 et effets
+power.py           niveau de batterie (ADC) et veille profonde
 web.py             serveur web, portail captif (DNS), envoi d'images
 qr.py              générateur de QR code
 test_ecran.py  test_led.py  tools/
