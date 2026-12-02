@@ -29,6 +29,10 @@ def start_ap(ssid, password, txpower=None, max_clients=None):
         ap.config(essid=ssid, password=password, authmode=3)
     else:
         ap.config(essid=ssid, authmode=0)
+    try:                                         # 802.11 b/g seulement : pas de memoire pour l'agregation "n" (ESP32-C3 sans PSRAM)
+        ap.config(protocol=network.MODE_11B | network.MODE_11G)
+    except Exception as e:
+        print("protocol :", e)
     if txpower:                                  # puissance d'emission en dBm (moins = moins chaud)
         try:
             ap.config(txpower=txpower)
