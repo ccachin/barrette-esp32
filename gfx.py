@@ -87,3 +87,51 @@ def render_text(text, color=None, scale=6):
                 else:
                     x += 1
     return fb, buf, w, h
+
+
+class Txt:
+    """Texte agrandi dessine directement a l'ecran, SANS gros tampon en RAM (utile sur ESP32-C3 sans PSRAM).
+    Memes arguments que render_text. Utilisation : t = Txt("Salut", color, scale) ; t.draw(d, x, y) ; t.tw, t.th = taille.
+    color=None -> une couleur arc-en-ciel par lettre. Seules les lettres visibles sont dessinees."""
+
+    def __init__(self, text, color=None, scale=6):
+        text = fix_text(text) or " "
+        n = len(text)
+        self.n, self.scale, self.color = n, scale, color
+        self.tw, self.th = n * 8 * scale, 8 * scale
+        cb = bytearray(8)
+        cf = framebuf.FrameBuffer(cb, 8, 8, framebuf.MONO_HLSB)
+        self.g = []                                   # par lettre : triplets (x, y, longueur) des segments allumes
+        for ch in text:
+            runs = bytearray()
+            if ch != " ":
+                cf.fill(0)
+                cf.text(ch, 0, 0, 1)
+                for y in range(8):
+                    row = cb[y]
+                    x = 0
+                    while x < 8:
+                        if row & (0x80 >> x):
+                            x2 = x
+                            while x2 < 8 and row & (0x80 >> x2):
+                                x2 += 1
+                            runs += bytes((x, y, x2 - x))
+                            x = x2
+                        else:
+                            x += 1
+            self.g.append(bytes(runs))
+        self.cols = None if color is not None else [PALETTE[(i * 256 // n) & 255] for i in range(n)]
+
+    def draw(self, d, x, y):
+        s = self.scale
+        cw = 8 * s
+        fr = d.fill_rect
+        W = d.width
+        cols = self.cols
+        for i, g in enumerate(self.g):
+            px = x + i * cw
+            if px >= W or px + cw <= 0:
+                continue
+            col = self.color if cols is None else cols[i]
+            for k in range(0, len(g), 3):
+                fr(px + g[k] * s, y + g[k + 1] * s, g[k + 2] * s, s, col)

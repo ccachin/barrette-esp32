@@ -312,9 +312,9 @@ class Glitch(Scene):
     def start(self, d, S):
         txt = self.text or S["message"]
         sc = _fit(d, txt, 40)
-        self.w = render_text(txt, WHITE, sc)
-        self.c = render_text(txt, CYAN, sc)
-        self.m = render_text(txt, rgb(255, 0, 200), sc)
+        self.w = Txt(txt, WHITE, sc)
+        self.c = Txt(txt, CYAN, sc)
+        self.m = Txt(txt, rgb(255, 0, 200), sc)
         self.nextg = 400
         self.gend = 0
 
@@ -330,11 +330,11 @@ class Glitch(Scene):
         g = t < self.gend
         o = random.randrange(4, 14) if g else 2
         jx = random.randrange(-10, 10) if g else 0
-        tw, th = self.w[2], self.w[3]
+        tw, th = self.w.tw, self.w.th
         x, y = (W - tw) // 2 + jx, (H - th) // 2
-        d.blit(self.c[0], x - o, y, 0)
-        d.blit(self.m[0], x + o, y, 0)
-        d.blit(self.w[0], x, y, 0)
+        self.c.draw(d, x - o, y)
+        self.m.draw(d, x + o, y)
+        self.w.draw(d, x, y)
         if g:
             for _ in range(4):
                 d.fill_rect(0, random.randrange(H), W, random.randrange(2, 7),
@@ -355,9 +355,9 @@ class Neon(Scene):
         txt = self.text or S["message"]
         sc = _fit(d, txt, 56)
         c = self.color
-        self.glow = render_text(txt, _mix(c, 70), sc)
-        self.mid = render_text(txt, _mix(c, 170), sc)
-        self.core = render_text(txt, rgb(min(255, c[0] + 110), min(255, c[1] + 110), min(255, c[2] + 110)), sc)
+        self.glow = Txt(txt, _mix(c, 70), sc)
+        self.mid = Txt(txt, _mix(c, 170), sc)
+        self.core = Txt(txt, rgb(min(255, c[0] + 110), min(255, c[1] + 110), min(255, c[2] + 110)), sc)
         self.fl = 0
 
     def frame(self, d, S, t):
@@ -369,14 +369,14 @@ class Neon(Scene):
         col = rgb(*self.color) if on else _mix(self.color, 60)
         d.rect(6, 6, W - 12, H - 12, col)
         d.rect(7, 7, W - 14, H - 14, col)
-        tw, th = self.core[2], self.core[3]
+        tw, th = self.core.tw, self.core.th
         x, y = (W - tw) // 2, (H - th) // 2
         if on:
             for dx, dy in ((-4, 0), (4, 0), (0, -4), (0, 4), (-3, -3), (3, -3), (-3, 3), (3, 3)):
-                d.blit(self.glow[0], x + dx, y + dy, 0)
+                self.glow.draw(d, x + dx, y + dy)
             for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2)):
-                d.blit(self.mid[0], x + dx, y + dy, 0)
-        d.blit(self.core[0], x, y, 0)
+                self.mid.draw(d, x + dx, y + dy)
+        self.core.draw(d, x, y)
         return False
 
 
@@ -473,7 +473,8 @@ class Battery(Scene):
         txt = "%d%%" % self.pct
         col = rgb(0, 230, 90) if self.pct > 30 else (rgb(255, 150, 0) if self.pct > 15 else rgb(255, 30, 30))
         self.col = col
-        self.fb, self.buf, self.tw, self.th = render_text(txt, col, self.sc)
+        self.t = Txt(txt, col, self.sc)
+        self.tw, self.th = self.t.tw, self.t.th
 
     def start(self, d, S):
         self.sc = max(1, min(6, (d.width - 20) // (8 * 4), (d.height // 3) // 8))
@@ -487,7 +488,7 @@ class Battery(Scene):
         W, H = d.width, d.height
         d.fill(0)
         # pourcentage geant en haut
-        d.blit(self.fb, (W - self.tw) // 2, 8, 0)
+        self.t.draw(d, (W - self.tw) // 2, 8)
         # pile a segments
         bw = min(W - 36, 250)
         bh = max(24, H - self.th - 52)

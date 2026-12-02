@@ -31,20 +31,16 @@ class Scroll(Scene):
         self.text, self.color, self.scale, self.speed, self.bg = text, color, scale, speed, bg
 
     def start(self, d, S):
-        self.fb = None
-        gc.collect()
         txt = self.text or S["message"]
         sc = max(1, self.scale * min(d.width, d.height) // 172)      # taille prevue pour 172 px de haut, adaptee a l'ecran
-        n = max(1, len(fix_text(txt)))
-        while sc > 1 and 128 * n * sc * sc > gc.mem_free() * 2 // 5:  # le texte est rendu d'un bloc : on limite sa RAM
-            sc -= 1
-        self.fb, self.buf, self.tw, self.th = render_text(txt, self.color, sc)
+        self.t = Txt(txt, self.color, sc)                             # dessine directement : pas de gros tampon en RAM
+        self.tw, self.th = self.t.tw, self.t.th
         self.y = (d.height - self.th) // 2
 
     def frame(self, d, S, t):
         x = d.width - (t * self.speed) // 1000
         d.fill(self.bg)
-        d.blit(self.fb, x, self.y, 0)
+        self.t.draw(d, x, self.y)
         return x + self.tw < 0
 
 
@@ -60,11 +56,12 @@ class Text(Scene):
         txt = self.text or S["message"]
         n = max(1, len(fix_text(txt)))
         sc = min(self.scale or 99, (d.width - 24) // (8 * n), (d.height - 24) // 8)
-        self.fb, self.buf, self.tw, self.th = render_text(txt, self.color, max(1, sc))
+        self.t = Txt(txt, self.color, max(1, sc))
+        self.tw, self.th = self.t.tw, self.t.th
 
     def frame(self, d, S, t):
         d.fill(self.bg)
-        d.blit(self.fb, (d.width - self.tw) // 2, (d.height - self.th) // 2, 0)
+        self.t.draw(d, (d.width - self.tw) // 2, (d.height - self.th) // 2)
         if self.border:
             for i in range(4):
                 d.rect(i, i, d.width - 2 * i, d.height - 2 * i, PALETTE[(t // 5 + i * 16) & 255])
