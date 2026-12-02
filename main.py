@@ -204,12 +204,12 @@ def show_connect(ip, pwd):
         side = 0
         if m:
             box = max(1, (d.width * 5 // 8) // (len(m) + 4))
-            side = qr.draw(d, m, (d.width - (len(m) + 4) * box) // 2, d.height // 13, box)
-        ty = d.height * 3 // 4
-        for i, ln in enumerate((ssid[:14], "Scanne le QR")):
+            side = qr.draw(d, m, (d.width - (len(m) + 4) * box) // 2, d.height // 20, box)
+        ty = d.height // 20 + ((len(m) + 4) * box if m else 0) + 1      # le texte commence sous le QR (zone blanche comprise)
+        for i, ln in enumerate((ssid[:13], "Scanne-moi")):
             d.text(ln, (d.width - 8 * len(ln)) // 2, ty + i * 11, WHITE)
         if not pwd or len(pwd) < 8:
-            d.text("RESEAU OUVERT", (d.width - 104) // 2, ty + 24, RED)
+            d.text("OUVERT !", (d.width - 64) // 2, ty + 22, RED)
         d.show()
         return
     land = d.width >= d.height
@@ -243,9 +243,9 @@ def show_url(ip):
         return
     if getattr(d, "round", False):
         box = max(1, (d.width * 5 // 8) // (len(mt) + 4))
-        qr.draw(d, mt, (d.width - (len(mt) + 4) * box) // 2, d.height // 13, box)
-        ty = d.height * 3 // 4
-        for i, ln in enumerate(("Etape 2 :", "Scanne ce QR")):
+        qr.draw(d, mt, (d.width - (len(mt) + 4) * box) // 2, d.height // 20, box)
+        ty = d.height // 20 + (len(mt) + 4) * box + 1
+        for i, ln in enumerate(("Etape 2 :", "Scanne-moi")):
             d.text(ln, (d.width - 8 * len(ln)) // 2, ty + i * 11, WHITE)
         d.show()
         return
@@ -334,7 +334,13 @@ async def player():
             sc = PLAYLIST[i]
             i += 1
         gc.collect()
-        sc.start(d, S)
+        try:
+            sc.start(d, S)
+        except MemoryError:                                # pas assez de RAM pour cette scene : on passe a la suivante
+            gc.collect()
+            print("scene ignoree (RAM) :", sc.title)
+            await asyncio.sleep_ms(200)
+            continue
         rev = S["rev"]
         t0 = ticks_ms()
         while rev == S["rev"]:

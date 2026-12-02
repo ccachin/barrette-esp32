@@ -33,8 +33,12 @@ class Scroll(Scene):
     def start(self, d, S):
         self.fb = None
         gc.collect()
-        self.fb, self.buf, self.tw, self.th = render_text(
-            self.text or S["message"], self.color, self.scale)
+        txt = self.text or S["message"]
+        sc = max(1, self.scale * min(d.width, d.height) // 172)      # taille prevue pour 172 px de haut, adaptee a l'ecran
+        n = max(1, len(fix_text(txt)))
+        while sc > 1 and 128 * n * sc * sc > gc.mem_free() * 2 // 5:  # le texte est rendu d'un bloc : on limite sa RAM
+            sc -= 1
+        self.fb, self.buf, self.tw, self.th = render_text(txt, self.color, sc)
         self.y = (d.height - self.th) // 2
 
     def frame(self, d, S, t):
