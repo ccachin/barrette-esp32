@@ -3,21 +3,27 @@ from scenes import *
 from scenes_fx import *
 from led import leds            # leds(scene, effet...) : choisir l'effet de la LED pour une scene
 
-# --- Materiel ---------------------------------------------------------------
-# Brochage Waveshare ESP32-S3-LCD-1.47B (USB-C) : retroeclairage sur GPIO46.
-# (Sur le modele USB-A d'origine, c'est bl=48.) Si l'ecran reste noir : verifier ici.
-PINS = dict(sck=40, mosi=45, cs=42, dc=41, rst=39, bl=46)
-ROTATION = 1            # 1 = paysage ; 3 = paysage retourne ; 0/2 = portrait
+# --- Materiel : ESP32-2424S012 (ESP32-C3 + ecran rond 1.28" GC9A01 240x240 + tactile CST816) -------
+# Brochage de la carte (verifie par des projets tiers, a confirmer avec test_ecran.py / test_tactile.py).
+PINS = dict(sck=6, mosi=7, cs=10, dc=2, rst=None, bl=3)   # rst=None : reset par logiciel
+ROTATION = 0            # 0 / 1 / 2 / 3 = quart de tour ; si l'image est a l'envers, essayer 2
 SPI_BAUD = 40_000_000   # essayer 80_000_000 si stable
 INVERT = True           # mettre False si les couleurs sont en negatif
-BGR = False             # mettre True si rouge et bleu sont inverses
+BGR = True              # mettre False si rouge et bleu sont inverses
+ROUND = True            # ecran rond : les scenes evitent les coins, les ecrans de texte sont centres
 
-# --- LED WS2812 sous l'ecran (GPIO38) -----------------------------------------
-LED_ENABLED = True
-LED_PIN = 38
-LED_COUNT = 1           # mettre 2, 3... s'il y a plusieurs LED
-LED_BRIGHTNESS = 30     # 0-100 (les WS2812 sont tres lumineuses)
-LED_ORDER = "GRB"       # essayer "GRB" ou "BRG" si les couleurs sont fausses (voir test_led.py)
+# Tactile CST816 (I2C 0x15). TOUCH_SWAP / FLIP_X / FLIP_Y si les gestes sont inverses (voir test_tactile.py)
+TOUCH = dict(sda=4, scl=5, rst=1, irq=0)
+TOUCH_SWAP, TOUCH_FLIP_X, TOUCH_FLIP_Y = False, False, False
+TOUCH_ENABLED = True
+BUTTON_PIN = 9          # bouton BOOT (GPIO9) : appui court = scene suivante, long = Wi-Fi, tres long = veille
+
+# Pas de LED WS2812 sur cette carte. (La carte a un interrupteur : il coupe l'alimentation.)
+LED_ENABLED = False
+LED_PIN = 8
+LED_COUNT = 1
+LED_BRIGHTNESS = 30
+LED_ORDER = "GRB"
 
 # --- Economie d'energie (batterie) ---------------------------------------------
 CPU_MHZ = 160           # 80 / 160 / 240 : moins = moins de consommation (mais animations moins fluides)
@@ -32,7 +38,8 @@ WIFI_TXPOWER = 8        # puissance d'emission Wi-Fi en dBm (8 suffit pour un te
 BATTERY_ICON = False    # petite icone sur toutes les scenes : "auto" (4 s apres un appui + si < 20 %), True (toujours) ou False (jamais)
                         # Le niveau s'affiche en grand avec la scene Battery() de la PLAYLIST.
 BAT_CAL = 1.0           # compare avec un multimetre : BAT_CAL = tension_mesuree / tension_affichee (voir test_batterie.py)
-BAT_CUTOFF = 3.30       # en dessous de cette tension : veille profonde automatique (protege la batterie) ; 0 = desactive
+BAT_PIN = None         # broche ADC de la tension batterie : aucune connue sur cette carte (GPIO0-5 sont deja utilisees) -> pas de niveau
+BAT_CUTOFF = 0          # (avec BAT_PIN) sous cette tension : veille profonde automatique ; 0 = desactive
 
 # --- Reglages par defaut (modifiables ensuite depuis le telephone) ---------
 MESSAGE = "Bonjour !"
@@ -68,7 +75,7 @@ PLAYLIST = [
     Plasma(duration=8),
     Stars(duration=8),
     Matrix(duration=8),
-    Battery(duration=6),                        # niveau de batterie en grand
+    # Battery(duration=6),                      # niveau de batterie en grand (il faut une broche BAT_PIN)
     # Anim("frames/mon_anim", fps=12, loops=3), # images converties avec tools/gif2raw.py
 ]
 

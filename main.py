@@ -59,7 +59,38 @@ if config.LED_ENABLED:
         led = Led(config.LED_PIN, config.LED_COUNT, S["led_brightness"], config.LED_ORDER)
     except Exception as e:
         print("LED :", e)
-button = Pin(0, Pin.IN, Pin.PULL_UP)        # BOOT : appui court = scene suivante, appui long = Wi-Fi
+button = Pin(getattr(config, "BUTTON_PIN", 9), Pin.IN, Pin.PULL_UP)   # BOOT : court = scene suivante, long = Wi-Fi, tres long = veille
+
+# Tactile : tap = scene suivante, balayage gauche/droite = suivante/precedente, haut = Wi-Fi, appui long = veille
+touch = None
+T = {"ev": None}                                   # dernier geste, consomme par le lecteur de scenes
+if getattr(config, "TOUCH_ENABLED", False):
+    try:
+        from touch import Touch
+        touch = Touch(flip_x=config.TOUCH_FLIP_X, flip_y=config.TOUCH_FLIP_Y, swap=config.TOUCH_SWAP, **config.TOUCH)
+        if not touch.present():
+            print("tactile : aucune reponse sur l'I2C (verifier config.TOUCH)")
+    except Exception as e:
+        print("tactile :", e)
+        touch = None
+
+
+def pressed():
+    """True si le bouton BOOT est enfonce ou si un doigt touche l'ecran."""
+    return button.value() == 0 or bool(touch and touch.down)
+
+
+async def touch_loop():
+    while True:
+        g = touch.poll() if touch else None
+        if g:
+            T["ev"] = g
+        await asyncio.sleep_ms(25)
+
+
+def gesture():
+    g, T["ev"] = T["ev"], None
+    return g
 
 
 def on_change():
@@ -118,10 +149,10 @@ async def go_sleep(reason="Veille"):
     d.fill(0)
     d.text(reason, 8, 20, WHITE)
     d.text("Batterie : %d %% (%.2f V)" % (bat["pct"], bat["v"]), 8, 40, WHITE)
-    d.text("BOOT = reveil", 8, 60, WHITE)
+    d.text("Touche = reveil" if touch else "BOOT = reveil", 8, 60, WHITE)
     d.show()
     await asyncio.sleep(2)
-    while button.value() == 0:                       # il faut relacher BOOT, sinon on se reveille aussitot
+    while pressed():                       # il faut relacher BOOT, sinon on se reveille aussitot
         await asyncio.sleep_ms(50)
     await asyncio.sleep_ms(300)
     power.deep_sleep(d, led)
@@ -150,6 +181,17 @@ def show_connect(ip, pwd):
     except Exception as e:
         print("QR :", e)
         m = None
+    if getattr(d, "round", False):                    # ecran rond : QR au centre, texte court dessous
+        side = 0
+        if m:
+            box = max(1, 150 // (len(m) + 4))
+            side = qr.draw(d, m, (d.width - (len(m) + 4) * box) // 2, 18, box)
+        for i, ln in enumerate(("Wi-Fi : " + ssid, "Scanne le QR")):
+            d.text(ln[:20], (d.width - 8 * len(ln[:20])) // 2, 178 + i * 14, WHITE)
+        if not pwd or len(pwd) < 8:
+            d.text("RESEAU OUVERT !", (d.width - 120) // 2, 206, RED)
+        d.show()
+        return
     land = d.width >= d.height
     side = 0
     if m:
@@ -178,6 +220,13 @@ def show_url(ip):
         mt = qr.encode("http://" + ip + "/")
     except Exception as e:
         print("QR :", e)
+        return
+    if getattr(d, "round", False):
+        box = max(1, 150 // (len(mt) + 4))
+        qr.draw(d, mt, (d.width - (len(mt) + 4) * box) // 2, 18, box)
+        for i, ln in enumerate(("Etape 2 :", "ouvre les reglages")):
+            d.text(ln, (d.width - 8 * len(ln)) // 2, 178 + i * 14, WHITE)
+        d.show()
         return
     land = d.width >= d.height
     box = max(1, (d.height if land else d.width) // (len(mt) + 4))
@@ -211,24 +260,24 @@ async def wifi_on():
     secs = getattr(config, "WIFI_QR_SECONDS", 25) * 1000
     show_connect(ip, pwd)                             # etape 1 : QR du Wi-Fi
     t0 = ticks_ms()
-    while button.value() == 0:
+    while pressed():
         await asyncio.sleep_ms(50)
     joined = False
     while ticks_diff(ticks_ms(), t0) < secs:
         if ap_clients():
             joined = True
             break
-        if button.value() == 0:
+        if pressed():
             break
         await asyncio.sleep_ms(200)
     if joined:                                        # etape 2 : QR de la page de reglages
         show_url(ip)
         t0 = ticks_ms()
         while ticks_diff(ticks_ms(), t0) < secs:
-            if ticks_diff(S["page"], t0) > 0 or button.value() == 0:
+            if ticks_diff(S["page"], t0) > 0 or pressed():
                 break                                 # la page est ouverte (ou appui sur BOOT)
             await asyncio.sleep_ms(200)
-    while button.value() == 0:
+    while pressed():
         await asyncio.sleep_ms(50)
     wifi["t0"] = wifi["chk"] = ticks_ms()
 
@@ -284,6 +333,32 @@ async def player():
             if BAT_CUTOFF and bat["v"] > 1.0 and bat["v"] < BAT_CUTOFF and ticks_diff(f0, S["up"]) > 5000:
                 await go_sleep("Batterie vide")
 
+            # Tactile
+            g = gesture()
+            if g:
+                bat["show"] = f0 + 4000
+                n = len(PLAYLIST)
+                if g in ("tap", "left"):                         # scene suivante
+                    if S["scene"] >= 0:
+                        S["scene"] = (S["scene"] + 1) % n
+                    break
+                if g == "right":                                 # scene precedente
+                    if S["scene"] >= 0:
+                        S["scene"] = (S["scene"] - 1) % n
+                    else:
+                        i = (i - 2) % n
+                    break
+                if g == "up" and config.WEB:                      # Wi-Fi on / off
+                    if wifi["on"]:
+                        wifi_off()
+                        splash(["Wi-Fi eteint"])
+                        await asyncio.sleep(1)
+                    else:
+                        await wifi_on()
+                    break
+                if g == "long":
+                    await go_sleep()
+
             # Bouton BOOT : court = scene suivante ; 1,5-4 s (relache) = Wi-Fi on/off ; 4 s maintenu = veille
             down = button.value() == 0
             if down and not was_down:
@@ -320,6 +395,8 @@ async def player():
 
 
 async def main():
+    if touch:
+        asyncio.create_task(touch_loop())
     bat_update(ticks_ms(), True)
     bat["show"] = ticks_ms() + 4000
     if BAT_CUTOFF and 1.0 < bat["v"] < BAT_CUTOFF:       # reveil avec une batterie vide : on repart dormir

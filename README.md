@@ -1,5 +1,7 @@
 # ESP32-S3 Animated Hair Barrette — MicroPython
 
+> **Branch `esp32-2424s012-rond`:** variant for the **ESP32-2424S012** (ESP32-C3, round 1.28" GC9A01 240×240 screen, CST816 touch). Work in progress: run `test_memoire.py`, `test_ecran.py` and `test_tactile.py` first. Touch: tap = next scene, swipe left/right = next/previous, swipe up = Wi-Fi, long press = sleep. No LED, no known battery-level pin. Flash the plain `ESP32_GENERIC_C3` MicroPython firmware (no PSRAM on this board).
+
 🇫🇷 [Version française](README.fr.md)
 
 ![Animation preview](docs/demo.gif)

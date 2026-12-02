@@ -1,5 +1,7 @@
 # Barrette ESP32-S3 — écran animé en MicroPython
 
+> **Branche `esp32-2424s012-rond` :** variante pour l'**ESP32-2424S012** (ESP32-C3, écran rond 1,28" GC9A01 240×240, tactile CST816). En cours de travail : lance d'abord `test_memoire.py`, `test_ecran.py` et `test_tactile.py`. Tactile : tap = scène suivante, balayage gauche/droite = suivante/précédente, balayage vers le haut = Wi-Fi, appui long = veille. Pas de LED, pas de broche de niveau de batterie connue. Flashe le MicroPython `ESP32_GENERIC_C3` simple (pas de PSRAM sur cette carte).
+
 🇬🇧 [English version](README.md)
 
 ![Aperçu des animations](docs/demo.gif)
