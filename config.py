@@ -10,6 +10,7 @@ ROTATION = 0            # 0 / 1 / 2 / 3 = quart de tour ; si l'image est a l'env
 SPI_BAUD = 40_000_000   # essayer 80_000_000 si stable
 INVERT = True           # mettre False si les couleurs sont en negatif
 BGR = True              # mettre False si rouge et bleu sont inverses
+FB_SCALE = 0            # 0 = automatique (240x240 si la RAM le permet, sinon 120x120 agrandi x2) ; 1 = 240x240 force ; 2 = 120x120 force
 ROUND = True            # ecran rond : les scenes evitent les coins, les ecrans de texte sont centres
 
 # Tactile CST816 (I2C 0x15). TOUCH_SWAP / FLIP_X / FLIP_Y si les gestes sont inverses (voir test_tactile.py)

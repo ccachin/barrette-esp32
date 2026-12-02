@@ -1,15 +1,29 @@
 # display.py - Pilote GC9A01 240x240 (ecran rond 1.28", ESP32-2424S012) en MicroPython pur.
 # Meme API que la version ST7789 (branche main) : le reste du code ne change pas.
 # L'ecran est un "framebuffer" RGB565 en RAM : d.fill(), d.text(), d.fill_rect()... puis d.show().
-# ATTENTION : 240 x 240 x 2 = 115 200 octets. L'ESP32-C3 n'a pas de PSRAM : voir test_memoire.py.
+# ATTENTION : 240 x 240 x 2 = 115 200 octets. L'ESP32-C3 n'a pas de PSRAM : si cette memoire n'est pas disponible,
+# l'ecran passe tout seul en DEMI-RESOLUTION (120 x 120 dessines, chaque pixel est affiche en 2 x 2) : 28 800 octets.
+# scale : 0 = automatique, 1 = 240x240 force, 2 = 120x120 force.
 import framebuf
+import gc
 import time
 from machine import Pin, SPI, PWM
+
+try:
+    from fastdbl import dbl as _dbl
+except Exception:                                # pas de viper : version Python (plus lente)
+    def _dbl(src, dst, n):
+        j = 0
+        for i in range(0, n * 2, 2):
+            a, b = src[i], src[i + 1]
+            dst[j] = dst[j + 2] = a
+            dst[j + 1] = dst[j + 3] = b
+            j += 4
 
 
 class Display(framebuf.FrameBuffer):
     def __init__(self, pins, rotation=0, baudrate=40_000_000,
-                 brightness=60, invert=True, bgr=True):
+                 brightness=60, invert=True, bgr=True, scale=0):
         # pins = dict(sck=, mosi=, cs=, dc=, rst=, bl=)   (rst=None si la broche n'est pas cablee)
         self.spi = SPI(1, baudrate=baudrate, polarity=0, phase=0,
                        sck=Pin(pins["sck"]), mosi=Pin(pins["mosi"]))
@@ -18,10 +32,25 @@ class Display(framebuf.FrameBuffer):
         self.rst = Pin(pins["rst"], Pin.OUT, value=1) if pins.get("rst") is not None else None
         self.bl = PWM(Pin(pins["bl"]), freq=2000, duty_u16=0)
 
-        self.width = self.height = 240
         self.round = True
-        self.buf = bytearray(240 * 240 * 2)
-        super().__init__(self.buf, 240, 240, framebuf.RGB565)
+        gc.collect()
+        k = scale
+        if k != 2:
+            try:
+                self.buf = bytearray(240 * 240 * 2)
+                k = 1
+            except MemoryError:
+                if k == 1:
+                    raise
+                k = 2
+        if k == 2:
+            gc.collect()
+            self.buf = bytearray(120 * 120 * 2)
+            self._row = bytearray(240 * 2)
+        self.k = k
+        self.width = self.height = 240 // k
+        super().__init__(self.buf, self.width, self.height, framebuf.RGB565)
+        print("ecran : %dx%d logique, agrandi x%d (RAM libre %d)" % (self.width, self.height, k, gc.mem_free()))
 
         # MADCTL : MY 0x80, MX 0x40, MV 0x20, BGR 0x08  (rotations comme Adafruit_GC9A01A)
         madctl = (0x40, 0x20, 0x80, 0xE0)[rotation & 3]
@@ -109,7 +138,16 @@ class Display(framebuf.FrameBuffer):
         self.dc(0)
         self.spi.write(b"\x2c")
         self.dc(1)
-        self.spi.write(data)
+        if self.k == 1:
+            self.spi.write(data)
+        else:                                    # demi-resolution : chaque pixel -> 2 x 2
+            w = self.width
+            mv = memoryview(data)
+            row = self._row
+            for y in range(self.height):
+                _dbl(mv[y * w * 2:(y + 1) * w * 2], row, w)
+                self.spi.write(row)
+                self.spi.write(row)
         self.cs(1)
 
     def brightness(self, pct):

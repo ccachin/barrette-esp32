@@ -52,7 +52,8 @@ def save():
 
 
 d = Display(config.PINS, rotation=config.ROTATION, baudrate=config.SPI_BAUD,
-            brightness=S["brightness"], invert=config.INVERT, bgr=config.BGR)
+            brightness=S["brightness"], invert=config.INVERT, bgr=config.BGR,
+            scale=getattr(config, "FB_SCALE", 0))
 led = None
 if config.LED_ENABLED:
     try:
@@ -147,9 +148,11 @@ async def go_sleep(reason="Veille"):
         wifi_off()
     bat_update(ticks_ms(), True)
     d.fill(0)
-    d.text(reason, 8, 20, WHITE)
-    d.text("Batterie : %d %% (%.2f V)" % (bat["pct"], bat["v"]), 8, 40, WHITE)
-    d.text("Touche = reveil" if touch else "BOOT = reveil", 8, 60, WHITE)
+    x = (d.width - 8 * min(len(reason), d.width // 8)) // 2 if getattr(d, "round", False) else 8
+    d.text(reason[:d.width // 8], max(0, x), d.height // 3, WHITE)
+    if bat["v"] > 1.0:
+        d.text("Bat. %d %%" % bat["pct"], max(0, (d.width - 72) // 2) if getattr(d, "round", False) else 8, d.height // 2, WHITE)
+    d.text("Touche=reveil" if touch else "BOOT=reveil", max(0, (d.width - 104) // 2) if getattr(d, "round", False) else 8, d.height * 2 // 3, WHITE)
     d.show()
     await asyncio.sleep(2)
     while pressed():                       # il faut relacher BOOT, sinon on se reveille aussitot
@@ -184,12 +187,13 @@ def show_connect(ip, pwd):
     if getattr(d, "round", False):                    # ecran rond : QR au centre, texte court dessous
         side = 0
         if m:
-            box = max(1, 150 // (len(m) + 4))
-            side = qr.draw(d, m, (d.width - (len(m) + 4) * box) // 2, 18, box)
-        for i, ln in enumerate(("Wi-Fi : " + ssid, "Scanne le QR")):
-            d.text(ln[:20], (d.width - 8 * len(ln[:20])) // 2, 178 + i * 14, WHITE)
+            box = max(1, (d.width * 5 // 8) // (len(m) + 4))
+            side = qr.draw(d, m, (d.width - (len(m) + 4) * box) // 2, d.height // 13, box)
+        ty = d.height * 3 // 4
+        for i, ln in enumerate((ssid[:14], "Scanne le QR")):
+            d.text(ln, (d.width - 8 * len(ln)) // 2, ty + i * 11, WHITE)
         if not pwd or len(pwd) < 8:
-            d.text("RESEAU OUVERT !", (d.width - 120) // 2, 206, RED)
+            d.text("RESEAU OUVERT", (d.width - 104) // 2, ty + 24, RED)
         d.show()
         return
     land = d.width >= d.height
@@ -222,10 +226,11 @@ def show_url(ip):
         print("QR :", e)
         return
     if getattr(d, "round", False):
-        box = max(1, 150 // (len(mt) + 4))
-        qr.draw(d, mt, (d.width - (len(mt) + 4) * box) // 2, 18, box)
-        for i, ln in enumerate(("Etape 2 :", "ouvre les reglages")):
-            d.text(ln, (d.width - 8 * len(ln)) // 2, 178 + i * 14, WHITE)
+        box = max(1, (d.width * 5 // 8) // (len(mt) + 4))
+        qr.draw(d, mt, (d.width - (len(mt) + 4) * box) // 2, d.height // 13, box)
+        ty = d.height * 3 // 4
+        for i, ln in enumerate(("Etape 2 :", "Scanne ce QR")):
+            d.text(ln, (d.width - 8 * len(ln)) // 2, ty + i * 11, WHITE)
         d.show()
         return
     land = d.width >= d.height
