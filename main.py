@@ -9,11 +9,24 @@ from machine import Pin, freq
 
 # ESP32-C3 sans PSRAM : le Wi-Fi reclame une grosse part de la RAM, il faut le demarrer AVANT que le reste ne l'occupe.
 import network
+
+
+def _sys():
+    try:
+        import esp32
+        return sum(x[1] for x in esp32.idf_heap_info(esp32.HEAP_DATA))
+    except Exception:
+        return -1
+
+
+print("RAM systeme tout au debut :", _sys())
 _ap = network.WLAN(network.AP_IF)
+print("RAM systeme apres network.WLAN() :", _sys())
 try:
     _ap.active(True)
 except OSError as e:
     print("Wi-Fi (demarrage precoce) :", e)
+print("RAM systeme apres active(True) :", _sys())
 
 import config
 DEBUG_MEM = getattr(config, "DEBUG_MEM", False)

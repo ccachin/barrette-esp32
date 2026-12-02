@@ -12,23 +12,37 @@ DEBUG = True                 # affiche dans la console les requetes DNS / HTTP r
 OK = "abcdefghijklmnopqrstuvwxyz0123456789-_"
 
 
+def _sys(tag):
+    if DEBUG:
+        try:
+            import esp32
+            print("RAM systeme [%s] : %d" % (tag, sum(x[1] for x in esp32.idf_heap_info(esp32.HEAP_DATA))))
+        except Exception:
+            pass
+
+
 def start_ap(ssid, password, txpower=None, max_clients=None):
     ap = network.WLAN(network.AP_IF)
+    _sys("start_ap debut")
     ap.active(True)
+    _sys("active(True)")
     try:                                         # le telephone doit utiliser la carte comme serveur DNS
         ip = ap.ifconfig()[0]
         ap.ifconfig((ip, "255.255.255.0", ip, ip))
     except Exception as e:
         print("ifconfig :", e)
+    _sys("ifconfig")
     if max_clients:                              # limite le nombre d'appareils connectes en meme temps
         try:
             ap.config(max_clients=max_clients)
         except Exception as e:
             print("max_clients :", e)
+    _sys("max_clients")
     if password and len(password) >= 8:
         ap.config(essid=ssid, password=password, authmode=3)
     else:
         ap.config(essid=ssid, authmode=0)
+    _sys("essid/mot de passe")
     try:                                         # 802.11 b/g seulement : pas de memoire pour l'agregation "n" (ESP32-C3 sans PSRAM)
         ap.config(protocol=network.MODE_11B | network.MODE_11G)
     except Exception as e:
@@ -38,6 +52,7 @@ def start_ap(ssid, password, txpower=None, max_clients=None):
             ap.config(txpower=txpower)
         except Exception as e:
             print("txpower :", e)
+    _sys("fin start_ap")
     return ap.ifconfig()[0]
 
 
