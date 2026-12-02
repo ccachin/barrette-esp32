@@ -52,6 +52,8 @@ class Display(framebuf.FrameBuffer):
         self._pal = [(0, 0, 0)]                                  # (r, g, b) de chaque entree utilisee
         self._pc = [0]                                           # couleur d'origine (RGB565 'swappee') de chaque entree
         self._c = {}                                             # cache couleur -> numero de palette
+        self._base = bytes(32)
+        self._n = 0
         super().__init__(self.buf, 240, 240, framebuf.GS4_HMSB)
         self.width = self.height = 240
         print("ecran : 240x240 natif, 16 couleurs (RAM libre %d)" % gc.mem_free())
@@ -72,6 +74,33 @@ class Display(framebuf.FrameBuffer):
         self._pc = [0]
         self._c.clear()
         self._lut[0] = self._lut[1] = 0
+
+    def setpal(self, cols):
+        """Palette EXACTE pour les scenes a cycle de palette : cols = jusqu'a 15 tuples (r, g, b) ; l'entree 0 reste le noir.
+        Dessiner ensuite avec d.col(i) (i = 1..n) puis faire tourner les couleurs avec d.rotate(k) : l'image bouge sans etre redessinee."""
+        self.reset_palette()
+        for r, g, b in cols[:15]:
+            v = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
+            c = ((v & 0xFF) << 8) | (v >> 8)                     # 'swappee' comme gfx.rgb()
+            n = len(self._pal)
+            self._pal.append((r & 0xF8, g & 0xFC, b & 0xF8))
+            self._pc.append(c)
+            self._lut[n * 2] = c & 0xFF
+            self._lut[n * 2 + 1] = c >> 8
+        self._base = bytes(self._lut)
+        self._n = len(self._pal) - 1
+
+    def col(self, i):
+        """Couleur de l'entree i de la palette (a passer a fill_rect, ellipse, line...)."""
+        return self._pc[i]
+
+    def rotate(self, k):
+        """Fait tourner les couleurs 1..n de k crans (animation de palette : gratuite, aucun redessin)."""
+        n, b, lut = self._n, self._base, self._lut
+        for i in range(n):
+            j = (i + k) % n
+            lut[(i + 1) * 2] = b[(j + 1) * 2]
+            lut[(i + 1) * 2 + 1] = b[(j + 1) * 2 + 1]
 
     def _ix(self, col):
         i = self._c.get(col)

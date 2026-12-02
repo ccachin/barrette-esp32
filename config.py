@@ -1,6 +1,7 @@
 # config.py - C'EST LE FICHIER A MODIFIER pour personnaliser la barrette.
 from scenes import *
 from scenes_fx import *
+from scenes_round import *
 from led import leds            # leds(scene, effet...) : choisir l'effet de la LED pour une scene
 
 # --- Materiel : ESP32-2424S012 (ESP32-C3 + ecran rond 1.28" GC9A01 240x240 + tactile CST816) -------
@@ -58,25 +59,22 @@ SHOW_PASSWORD = False           # True : ecrit aussi le mot de passe en clair su
 
 # --- La playlist : les scenes s'enchainent dans cet ordre ------------------
 PLAYLIST = [
-    Scroll(),                                   # defile le MESSAGE ci-dessus
+    Tunnel(duration=12),                        # tunnel hypnotique (animation de palette)
+    Globe(duration=14),                         # globe de points 3D
     Synthwave(duration=12),                     # soleil retro + grille 80s
-    Equalizer(duration=12),                     # egaliseur electro (bpm=128)
-    Neon("Hello", color=(255, 40, 170), duration=8),
+    Spirale(duration=12),                       # spirale arc-en-ciel
+    Radar(duration=14),                         # radar vert
     Sparkles(duration=10),                      # paillettes
-    Glitch(duration=8),                         # texte cyberpunk (utilise MESSAGE)
-    Waves(duration=12),                         # vagues pastel
-    Dancefloor(duration=12),                    # piste disco
+    Billes(duration=14),                        # billes avec trainee dans un cercle
     Fireworks(duration=12),
+    Mandala(duration=16),                       # mandala symetrique qui se dessine
     Rings(duration=10),                         # ondes neon
+    Dancefloor(duration=12),                    # piste disco
     Spiro(duration=16),                         # spirographe
+    Waves(duration=12),                         # vagues pastel
     leds(Hearts(duration=8), "beat", (255, 0, 100), 140),   # exemple : effet LED choisi (voir led.py)
-    Neon("Love", color=(0, 220, 255), duration=8),
-    Rainbow(duration=6),
-    # Gallery(seconds=6),                       # (images envoyees par Wi-Fi : desactive sur cette variante)
-    Plasma(duration=8),
     Stars(duration=8),
     Matrix(duration=8),
-    # Battery(duration=6),                      # niveau de batterie en grand (il faut une broche BAT_PIN)
     # Anim("frames/mon_anim", fps=12, loops=3), # images converties avec tools/gif2raw.py
 ]
 
