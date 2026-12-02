@@ -109,17 +109,20 @@ class Display(framebuf.FrameBuffer):
         v = ((col & 0xFF) << 8) | (col >> 8)                     # RGB565 normal
         r, g, b = (v >> 8) & 0xF8, (v >> 3) & 0xFC, (v << 3) & 0xF8
         best, bd = 0, 1 << 30
-        for n, p in enumerate(self._pal):
-            dd = (r - p[0]) ** 2 + (g - p[1]) ** 2 + (b - p[2]) ** 2
+        n = 0
+        for p in self._pal:
+            dr, dg, db = r - p[0], g - p[1], b - p[2]
+            dd = dr * dr + dg * dg + db * db
             if dd < bd:
                 best, bd = n, dd
+            n += 1
         if bd > _T and len(self._pal) < 16:                      # couleur nouvelle : on l'ajoute a la palette
             best = len(self._pal)
             self._pal.append((r, g, b))
             self._pc.append(col)
             self._lut[best * 2] = col & 0xFF
             self._lut[best * 2 + 1] = col >> 8
-        if len(self._c) > 100:
+        if len(self._c) > 220:
             self._c.clear()
         self._c[col] = best
         return best

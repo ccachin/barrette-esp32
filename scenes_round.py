@@ -240,3 +240,140 @@ class Mandala(Scene):
                 d.fill_rect(cx + int(px) - 1, cy - int(py) - 1, 3, 3, c)     # symetrie miroir
         d.rotate(t // 70)
         return False
+
+
+# ---------------------------------------------------------------------------
+class Sunset(Scene):
+    """Soleil couchant retro : ciel degrade, soleil raye, grille qui defile (palette fixe : tres rapide)."""
+    title = "Soleil couchant"
+
+    def __init__(self, duration=12):
+        super().__init__(duration)
+
+    def start(self, d, S):
+        d.setpal([(10, 0, 50), (60, 0, 100), (140, 10, 130), (230, 40, 130),      # 1-4 ciel
+                  (255, 230, 60), (255, 140, 60), (255, 40, 140),                  # 5-7 soleil
+                  (255, 255, 255), (230, 0, 220), (255, 140, 255), (18, 0, 36)])   # 8 blanc, 9 grille, 10 horizon, 11 sol
+        W = H = d.width
+        self.hz = hz = H * 58 // 100
+        self.sk = [1 + min(3, y * 4 // hz) for y in range(hz)]
+        self.stars = [(random.randrange(30, W - 30), random.randrange(10, hz * 2 // 3)) for _ in range(25)]
+        self.r = 46
+        self.sun = []
+        for dy in range(-46, 46, 3):
+            self.sun.append((dy, int(math.sqrt(46 * 46 - dy * dy)), 5 + (dy + 46) * 3 // 92))
+
+    def frame(self, d, S, t):
+        W = H = d.width
+        hz, r = self.hz, self.r
+        col = d.col
+        cx, cy = W // 2, hz - 8
+        # ciel : 4 bandes, avec un damier fin entre deux bandes (tramage)
+        bh = hz // 4 + 1
+        for i in range(4):
+            d.fill_rect(0, i * bh, W, bh, col(1 + i))
+            if i:
+                for k in range(0, 10, 2):
+                    d.fill_rect(0, i * bh - 10 + k, W, 1, col(1 + i))
+        for i, (x, y) in enumerate(self.stars):
+            if (t // 250 + i) % 4:
+                d.fill_rect(x, y, 2, 2, col(8))
+        for dy, hw, c in self.sun:
+            d.fill_rect(cx - hw, cy + dy, 2 * hw, 3, col(c))
+        off = (t // 110) % 9
+        for k in range(6):                                      # bandes de ciel qui coupent le soleil
+            sy = cy + 2 + k * 9 + off
+            if sy < hz:
+                d.fill_rect(cx - r, sy, 2 * r, 2 + k // 2, col(1 + min(3, sy * 4 // hz)))
+        d.fill_rect(0, hz, W, H - hz, col(11))
+        d.hline(0, hz, W, col(10))
+        f = (t / 1000.0) % 1.0
+        for i in range(8):
+            u = (i + f) / 8
+            y = hz + int(u * u * (H - hz))
+            if y < H:
+                d.hline(0, y, W, col(9))
+        for j in range(-9, 10):
+            d.line(cx + j * 4, hz, cx + j * 48, H - 1, col(9))
+        return False
+
+
+# ---------------------------------------------------------------------------
+class Aquarium(Scene):
+    """Petit aquarium : poissons, algues qui ondulent, bulles."""
+    title = "Aquarium"
+    N = 6
+
+    def __init__(self, duration=20):
+        super().__init__(duration)
+
+    def start(self, d, S):
+        d.setpal([(30, 110, 190), (18, 80, 160), (10, 50, 120), (5, 25, 80),       # 1-4 eau (clair -> profond)
+                  (225, 200, 130), (190, 160, 100),                                 # 5-6 sable
+                  (30, 170, 70), (15, 110, 50),                                     # 7-8 algues
+                  (255, 255, 255), (150, 210, 255),                                 # 9 blanc, 10 bulles
+                  (255, 130, 20), (255, 215, 40), (255, 70, 150), (60, 230, 230),   # 11-14 poissons
+                  (110, 110, 120)])                                                 # 15 rochers
+        self.fish = []
+        for i in range(self.N):
+            self.fish.append([random.randrange(0, 240), 40 + i * 24 + random.randrange(-6, 6),
+                              random.choice((-1, 1)) * random.randrange(18, 48), 11 + i % 4,
+                              8 + (i % 3) * 3, random.random() * 6])
+        self.bub = [[random.randrange(40, 200), random.randrange(100, 240), random.randrange(18, 40),
+                     random.randrange(2, 5), random.random() * 6] for _ in range(7)]
+        self.last = 0
+
+    def frame(self, d, S, t):
+        dt = min(0.06, (t - self.last) / 1000)
+        self.last = t
+        W = H = d.width
+        col = d.col
+        # eau : bandes + tramage
+        for i in range(4):
+            d.fill_rect(0, i * 60, W, 60, col(1 + i))
+            if i:
+                for k in range(0, 12, 2):
+                    d.fill_rect(0, i * 60 - 12 + k, W, 1, col(1 + i))
+        # rayons de lumiere
+        for k in range(3):
+            x = 40 + k * 70 + int(10 * math.sin(t / 1700 + k))
+            d.line(x, 0, x + 40, 150, col(1))
+            d.line(x + 8, 0, x + 52, 150, col(1))
+        # sable et rochers
+        d.ellipse(120, 252, 150, 40, col(6), True)
+        d.ellipse(100, 238, 140, 30, col(5), True)
+        d.ellipse(190, 214, 22, 14, col(15), True)
+        d.ellipse(176, 220, 14, 9, col(15), True)
+        # algues
+        for i, bx in enumerate((38, 64, 170, 204)):
+            for k in range(9):
+                off = int((3 + k) * math.sin(t / 600.0 + i * 1.7 + k * 0.45) * k / 9)
+                d.fill_rect(bx + off, 218 - k * 11, 6, 12, col(7 + (k & 1)))
+        # poissons
+        for f in self.fish:
+            f[0] += f[2] * dt
+            f[5] += dt * 5
+            if f[2] > 0 and f[0] > W + 40:
+                f[0] = -40
+            elif f[2] < 0 and f[0] < -40:
+                f[0] = W + 40
+            x = int(f[0])
+            y = int(f[1] + 5 * math.sin(f[5] * 0.4))
+            dr = 1 if f[2] > 0 else -1
+            rx, c = f[4], col(f[3])
+            ry = rx * 2 // 3
+            w = int(3 * math.sin(f[5] * 2))                       # coup de queue
+            tx = x - dr * (rx - 2)
+            for k in range(-ry, ry + 1, 2):                       # queue
+                d.line(tx, y, x - dr * (rx + rx // 2 + 2), y + k * 3 // 2 + w, c)
+            d.ellipse(x, y, rx, ry, c, True)                      # corps
+            d.vline(x - dr * (rx // 3), y - ry + 2, 2 * ry - 3, col(9) if f[3] == 12 else col(15))
+            d.fill_rect(x + dr * (rx - 5) - 1, y - 2, 3, 3, col(9))       # oeil
+            d.fill_rect(x + dr * (rx - 5), y - 1, 1, 1, 0)
+        # bulles
+        for b in self.bub:
+            b[1] -= b[2] * dt
+            if b[1] < -6:
+                b[0], b[1] = random.randrange(40, 200), 232
+            d.ellipse(b[0] + int(4 * math.sin(t / 400.0 + b[4])), int(b[1]), b[3], b[3], col(10))
+        return False
