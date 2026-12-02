@@ -11,7 +11,6 @@ SPI_BAUD = 40_000_000   # essayer 80_000_000 si stable
 INVERT = True           # mettre False si les couleurs sont en negatif
 BGR = True              # mettre False si rouge et bleu sont inverses
 DEBUG_MEM = True        # affiche la RAM libre dans la console (diagnostic memoire / Wi-Fi)
-FB_SCALE = 0            # 0 = automatique (240x240 si la RAM le permet, sinon 120x120 agrandi x2) ; 1 = 240x240 force ; 2 = 120x120 force
 ROUND = True            # ecran rond : les scenes evitent les coins, les ecrans de texte sont centres
 
 # Tactile CST816 (I2C 0x15). TOUCH_SWAP / FLIP_X / FLIP_Y si les gestes sont inverses (voir test_tactile.py)
@@ -48,10 +47,10 @@ MESSAGE = "Bonjour !"
 BRIGHTNESS = 60         # 0-100
 
 # --- Wi-Fi : la barrette cree son propre reseau pour changer le message -----
-WEB = True
+WEB = False                     # Wi-Fi/page web abandonnes sur cette variante : tout le RAM va a l'ecran 240x240
 AP_SSID = "Barrette"
 AP_PASSWORD = "barrette123"     # 8 caracteres minimum. CHANGE-LE (dans config_local.py) : ce mot de passe est public !
-WIFI_AT_BOOT = True             # True : Wi-Fi + QR au demarrage ; False : seulement apres un appui LONG sur BOOT
+WIFI_AT_BOOT = False            # True : Wi-Fi + QR au demarrage ; False : seulement apres un appui LONG sur BOOT
 WIFI_QR_SECONDS = 25            # le QR reste affiche jusqu'a ce qu'un telephone se connecte (ou ce delai)
 WIFI_MAX_CLIENTS = 1            # 1 seul telephone a la fois : economise de la RAM (ESP32-C3 sans PSRAM)
 WIFI_RANDOM_PASSWORD = False    # True : nouveau mot de passe a CHAQUE activation du Wi-Fi (affiche seulement dans le QR)
@@ -73,7 +72,7 @@ PLAYLIST = [
     leds(Hearts(duration=8), "beat", (255, 0, 100), 140),   # exemple : effet LED choisi (voir led.py)
     Neon("Love", color=(0, 220, 255), duration=8),
     Rainbow(duration=6),
-    Gallery(seconds=6),                         # diaporama des images envoyees par la page web
+    # Gallery(seconds=6),                       # (images envoyees par Wi-Fi : desactive sur cette variante)
     Plasma(duration=8),
     Stars(duration=8),
     Matrix(duration=8),

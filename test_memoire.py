@@ -1,4 +1,4 @@
-# test_memoire.py - l'ESP32-C3 n'a pas de PSRAM : verifie que le framebuffer (115 200 octets) et le reste tiennent.
+# test_memoire.py - l'ESP32-C3 n'a pas de PSRAM : un framebuffer RGB565 240x240 (115 200 octets) est impossible ; l'ecran utilise 28 800 octets (4 bits).
 import gc
 gc.collect()
 print("RAM libre au depart :", gc.mem_free(), "octets (il en faut ~115 200 pour l'ecran + de la marge)")

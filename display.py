@@ -1,30 +1,41 @@
 # display.py - Pilote GC9A01 240x240 (ecran rond 1.28", ESP32-2424S012) en MicroPython pur.
 # Meme API que la version ST7789 (branche main) : le reste du code ne change pas.
-# L'ecran est un "framebuffer" RGB565 en RAM : d.fill(), d.text(), d.fill_rect()... puis d.show().
-# ATTENTION : 240 x 240 x 2 = 115 200 octets. L'ESP32-C3 n'a pas de PSRAM : si cette memoire n'est pas disponible,
-# l'ecran passe tout seul en DEMI-RESOLUTION (120 x 120 dessines, chaque pixel est affiche en 2 x 2) : 28 800 octets.
-# scale : 0 = automatique, 1 = 240x240 force, 2 = 120x120 force.
+#
+# RESOLUTION NATIVE 240x240 SANS PSRAM : un framebuffer RGB565 ferait 115 200 octets (impossible sur ESP32-C3).
+# On dessine donc dans un framebuffer 4 bits par pixel (16 couleurs, 28 800 octets) a la VRAIE resolution 240x240,
+# et on convertit en RGB565 ligne par ligne au moment d'envoyer a l'ecran (fastexp.py, code natif viper).
+# Les scenes continuent d'utiliser des couleurs RGB565 normales (rgb(), wheel()...) : la palette de 16 couleurs
+# est construite automatiquement pour chaque scene (d.reset_palette() au debut de la scene), puis chaque couleur
+# demandee est remplacee par la plus proche de la palette. Tout est net : textes, traits, cercles en 240x240.
 import framebuf
 import gc
 import time
 from machine import Pin, SPI, PWM
 
 try:
-    from fastdbl import dbl as _dbl
-except Exception:                                # pas de viper : version Python (plus lente)
-    def _dbl(src, dst, n):
+    from fastexp import expand as _expand
+except Exception:                                # pas de viper : version Python (LENTE)
+    print("fastexp indisponible : conversion lente")
+
+    def _expand(src, dst, lut, n):
         j = 0
-        for i in range(0, n * 2, 2):
-            a, b = src[i], src[i + 1]
-            dst[j] = dst[j + 2] = a
-            dst[j + 1] = dst[j + 3] = b
+        for i in range(n):
+            v = src[i]
+            a = (v >> 4) * 2
+            b = (v & 15) * 2
+            dst[j] = lut[a]; dst[j + 1] = lut[a + 1]
+            dst[j + 2] = lut[b]; dst[j + 3] = lut[b + 1]
             j += 4
+
+_ROWS = 8                                        # lignes converties et envoyees d'un coup
+_T = 3000                                        # distance (au carre) au-dela de laquelle une couleur ajoute une entree de palette
 
 
 class Display(framebuf.FrameBuffer):
     def __init__(self, pins, rotation=0, baudrate=40_000_000,
                  brightness=60, invert=True, bgr=True, scale=0):
         # pins = dict(sck=, mosi=, cs=, dc=, rst=, bl=)   (rst=None si la broche n'est pas cablee)
+        # scale : ignore (garde pour compatibilite avec config.py)
         self.spi = SPI(1, baudrate=baudrate, polarity=0, phase=0,
                        sck=Pin(pins["sck"]), mosi=Pin(pins["mosi"]))
         self.cs = Pin(pins["cs"], Pin.OUT, value=1)
@@ -33,33 +44,87 @@ class Display(framebuf.FrameBuffer):
         self.bl = PWM(Pin(pins["bl"]), freq=2000, duty_u16=0)
 
         self.round = True
+        self.k = 1
         gc.collect()
-        k = scale
-        if k != 2:
-            try:
-                self.buf = bytearray(240 * 240 * 2)
-                k = 1
-            except MemoryError:
-                if k == 1:
-                    raise
-                k = 2
-        if k == 2:
-            gc.collect()
-            self.buf = bytearray(120 * 120 * 2)
-            self._row = bytearray(240 * 2)
-        self.k = k
-        self.width = self.height = 240 // k
-        super().__init__(self.buf, self.width, self.height, framebuf.RGB565)
-        print("ecran : %dx%d logique, agrandi x%d (RAM libre %d)" % (self.width, self.height, k, gc.mem_free()))
+        self.buf = bytearray(240 * 120)                          # 240 x 240 a 4 bits par pixel
+        self._out = bytearray(240 * 2 * _ROWS)
+        self._lut = bytearray(32)                                # palette : 16 couleurs RGB565 (ordre d'envoi)
+        self._pal = [(0, 0, 0)]                                  # (r, g, b) de chaque entree utilisee
+        self._pc = [0]                                           # couleur d'origine (RGB565 'swappee') de chaque entree
+        self._c = {}                                             # cache couleur -> numero de palette
+        super().__init__(self.buf, 240, 240, framebuf.GS4_HMSB)
+        self.width = self.height = 240
+        print("ecran : 240x240 natif, 16 couleurs (RAM libre %d)" % gc.mem_free())
 
         # MADCTL : MY 0x80, MX 0x40, MV 0x20, BGR 0x08  (rotations comme Adafruit_GC9A01A)
         madctl = (0x40, 0x20, 0x80, 0xE0)[rotation & 3]
         if bgr:
             madctl |= 0x08
         self._init(madctl, invert)
-        self.fill(0)
+        super().fill(0)
         self.show()
         self.brightness(brightness)
+
+    # --- palette automatique ----------------------------------------------
+    def reset_palette(self):
+        """A appeler au debut de chaque scene : repart d'une palette vide (seul le noir est garde)."""
+        self._pal = [(0, 0, 0)]
+        self._pc = [0]
+        self._c.clear()
+        self._lut[0] = self._lut[1] = 0
+
+    def _ix(self, col):
+        i = self._c.get(col)
+        if i is not None:
+            return i
+        v = ((col & 0xFF) << 8) | (col >> 8)                     # RGB565 normal
+        r, g, b = (v >> 8) & 0xF8, (v >> 3) & 0xFC, (v << 3) & 0xF8
+        best, bd = 0, 1 << 30
+        for n, p in enumerate(self._pal):
+            dd = (r - p[0]) ** 2 + (g - p[1]) ** 2 + (b - p[2]) ** 2
+            if dd < bd:
+                best, bd = n, dd
+        if bd > _T and len(self._pal) < 16:                      # couleur nouvelle : on l'ajoute a la palette
+            best = len(self._pal)
+            self._pal.append((r, g, b))
+            self._pc.append(col)
+            self._lut[best * 2] = col & 0xFF
+            self._lut[best * 2 + 1] = col >> 8
+        if len(self._c) > 100:
+            self._c.clear()
+        self._c[col] = best
+        return best
+
+    # --- dessin : memes methodes que framebuf, les couleurs sont converties en numeros de palette
+    def fill(self, c):
+        super().fill(self._ix(c))
+
+    def fill_rect(self, x, y, w, h, c):
+        super().fill_rect(x, y, w, h, self._ix(c))
+
+    def pixel(self, x, y, c=None):
+        if c is None:
+            i = super().pixel(x, y)
+            return self._pc[i] if i < len(self._pc) else 0
+        super().pixel(x, y, self._ix(c))
+
+    def hline(self, x, y, w, c):
+        super().hline(x, y, w, self._ix(c))
+
+    def vline(self, x, y, h, c):
+        super().vline(x, y, h, self._ix(c))
+
+    def line(self, x1, y1, x2, y2, c):
+        super().line(x1, y1, x2, y2, self._ix(c))
+
+    def rect(self, x, y, w, h, c, f=False):
+        super().rect(x, y, w, h, self._ix(c), f)
+
+    def ellipse(self, x, y, xr, yr, c, f=False, m=15):
+        super().ellipse(x, y, xr, yr, self._ix(c), f, m)
+
+    def text(self, s, x, y, c=0xFFFF):
+        super().text(s, x, y, self._ix(c))
 
     # --- bas niveau -------------------------------------------------------
     def _cmd(self, c, data=None):
@@ -128,24 +193,38 @@ class Display(framebuf.FrameBuffer):
 
     # --- API --------------------------------------------------------------
     def show(self):
-        """Envoie le framebuffer a l'ecran."""
-        self.show_raw(self.buf)
-
-    def show_raw(self, data):
-        """Envoie directement un buffer RGB565 (big-endian) a l'ecran."""
+        """Convertit le framebuffer 4 bits en RGB565 et l'envoie a l'ecran."""
         self._window()
         self.cs(0)
         self.dc(0)
         self.spi.write(b"\x2c")
         self.dc(1)
-        if self.k == 1:
-            self.spi.write(data)
-        else:                                    # demi-resolution : chaque pixel -> 2 x 2
-            w = self.width
-            mv = memoryview(data)
-            row = self._row
-            for y in range(self.height):
-                _dbl(mv[y * w * 2:(y + 1) * w * 2], row, w)
+        mv = memoryview(self.buf)
+        out, lut, n = self._out, self._lut, 120 * _ROWS
+        for y in range(0, 240, _ROWS):
+            _expand(mv[y * 120:y * 120 + n], out, lut, n)
+            self.spi.write(out)
+        self.cs(1)
+
+    def show_raw(self, data):
+        """Envoie directement une image RGB565 (big-endian) 240x240 (115 200 octets) ou 120x120 (agrandie x2)."""
+        self._window()
+        self.cs(0)
+        self.dc(0)
+        self.spi.write(b"\x2c")
+        self.dc(1)
+        mv = memoryview(data)
+        if len(mv) >= 240 * 240 * 2:
+            self.spi.write(mv)
+        else:                                    # image 120x120 : chaque pixel -> 2 x 2
+            row = bytearray(480)
+            for y in range(120):
+                j = 0
+                for i in range(0, 240, 2):
+                    a, b = mv[y * 240 + i], mv[y * 240 + i + 1]
+                    row[j] = row[j + 2] = a
+                    row[j + 1] = row[j + 3] = b
+                    j += 4
                 self.spi.write(row)
                 self.spi.write(row)
         self.cs(1)

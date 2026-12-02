@@ -19,14 +19,7 @@ def _sys():
         return -1
 
 
-print("RAM systeme tout au debut :", _sys())
-_ap = network.WLAN(network.AP_IF)
-print("RAM systeme apres network.WLAN() :", _sys())
-try:
-    _ap.active(True)
-except OSError as e:
-    print("Wi-Fi (demarrage precoce) :", e)
-print("RAM systeme apres active(True) :", _sys())
+_ap = network.WLAN(network.AP_IF)       # le Wi-Fi n'est plus active au demarrage (variante ronde : plus de RAM pour l'ecran)
 
 import config
 DEBUG_MEM = getattr(config, "DEBUG_MEM", False)
@@ -372,6 +365,8 @@ async def player():
             wifi["m1"] = 1
             mem("1ere scene")
         try:
+            if hasattr(d, "reset_palette"):
+                d.reset_palette()                          # palette de 16 couleurs repartie de zero pour cette scene
             sc.start(d, S)
         except MemoryError:                                # pas assez de RAM pour cette scene : on passe a la suivante
             gc.collect()

@@ -115,3 +115,5 @@ test_ecran.py  test_led.py  test_batterie.py  tools/  docs/
 ## License
 
 MIT, see `LICENSE`.
+
+> **Branch `esp32-2424s012-rond` (ESP32-2424S012, round GC9A01, no PSRAM):** true 240x240 resolution using a 4-bit (16-colour) framebuffer converted to RGB565 on the fly (`fastexp.py`); the 16-colour palette is built automatically for each scene. Wi-Fi/web page are disabled (`WEB = False`): the ESP32-C3 has too little RAM for both.
